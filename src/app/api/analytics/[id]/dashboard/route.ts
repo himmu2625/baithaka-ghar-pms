@@ -1,0 +1,49 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { connectMongoose } from '@/lib/mongodb';
+import { EnhancedBooking } from '@/models';
+import { hasPermission, Permission, Role } from '@/lib/auth/rbac';
+
+/**
+ * GET /api/analytics/[id]/dashboard
+ * Get dashboard data
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const propertyId = request.headers.get('x-property-id');
+    const userRole = request.headers.get('x-user-role') as Role;
+
+    if (!propertyId) {
+      return NextResponse.json({
+        success: false,
+        error: 'Unauthorized'
+      }, { status: 401 });
+    }
+
+    if (!hasPermission(userRole, Permission.VIEW_ANALYTICS)) {
+      return NextResponse.json({
+        success: false,
+        error: 'Insufficient permissions'
+      }, { status: 403 });
+    }
+
+    await connectMongoose();
+
+    const data = await EnhancedBooking.find({ propertyId }).lean();
+
+    return NextResponse.json({
+      success: true,
+      data
+    });
+
+  } catch (error) {
+    console.error('Error:', error);
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Internal server error',
+        message: error instanceof Error ? error.message : 'Unknown error'
+      },
+      { status: 500 }
+    );
+  }
+}
